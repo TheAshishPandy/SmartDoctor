@@ -38,13 +38,13 @@ This document defines the proposed architecture for a multi-user healthcare plat
 ## 3. Logical components
 
 ```text
-Patient Web / Mobile              Clinician Web
-        |                               |
-        +---------------+---------------+
+Patient Portal       Doctor Portal       Receptionist Portal       Clinic / Platform Admin
+      |                    |                    |                         |
+      +--------------------+--------------------+-------------------------+
                         |
                 Edge / API Gateway
                         |
-          OIDC Authentication + MFA
+          FastAPI JWT + Email OTP
                         |
                  FastAPI Application
                         |
@@ -84,7 +84,7 @@ Patient Web / Mobile              Clinician Web
 |---|---|
 | Web applications | Patient and clinician user experiences |
 | API gateway | TLS termination, routing, request limits and edge protection |
-| Identity provider | OIDC login, MFA, session and token lifecycle |
+| Identity module | Email/password, email OTP, JWT and refresh-session lifecycle |
 | FastAPI modules | Domain APIs, validation and authorization enforcement |
 | Workflow service | Durable conversation and document workflows |
 | Safety service | Deterministic emergency checks, policy checks and safe fallbacks |

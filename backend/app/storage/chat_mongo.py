@@ -80,5 +80,14 @@ class ChatStore:
             {"_id": 0},
         )
 
+    async def delete_conversation(
+        self, *, organization_id: str, owner_subject: str, conversation_id: str
+    ) -> None:
+        await self._collection.delete_one({
+            "organization_id": organization_id,
+            "owner_subject": owner_subject,
+            "conversation_id": conversation_id,
+        })
+
     async def close(self) -> None:
         await self._client.close()

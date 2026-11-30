@@ -1,0 +1,35 @@
+"use client";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { useAuth } from "@/components/auth-provider";
+import { ArrowLeft, Building2, Plus, ShieldCheck, Trash2, Users, CalendarClock } from "lucide-react";
+
+type Membership={id:string;user_id:string;display_name:string;email:string|null;role:string;status:string;specialties:string[];availability:{slots?:string[]}};
+const API="/api/backend/api/v1/workspace";
+export default function TeamRolesPage(){
+ const {user,loading}=useAuth();
+ const [items,setItems]=useState<Membership[]>([]);
+ const [clinic,setClinic]=useState("SmartDoctor Clinic");
+ const [email,setEmail]=useState("");
+ const [role,setRole]=useState("doctor");
+ const [specialties,setSpecialties]=useState("");
+ const [slots,setSlots]=useState("");
+ const [busy,setBusy]=useState(false);
+ const call=useCallback(async(path:string,init?:RequestInit)=>{const r=await fetch(API+path,{...init,headers:{...(init?.body?{"content-type":"application/json"}:{}),...init?.headers},cache:"no-store"});const data=r.status===204?null:await r.json().catch(()=>null);if(!r.ok)throw new Error(data?.detail||"Request failed");return data;},[]);
+ const load=useCallback(async()=>{try{setItems(await call("/memberships"));}catch(e){if(e instanceof Error&&e.message.includes("membership"))return;toast.error(e instanceof Error?e.message:"Unable to load team");}},[call]);
+ useEffect(()=>{if(user?.role==="admin")void load();},[user,load]);
+ const setup=async(e:FormEvent)=>{e.preventDefault();setBusy(true);try{await call("/organization/bootstrap",{method:"POST",body:JSON.stringify({name:clinic})});toast.success("Clinic workspace is ready.");await load();}catch(e){toast.error(e instanceof Error?e.message:"Unable to set up clinic");}finally{setBusy(false);}};
+ const add=async(e:FormEvent)=>{e.preventDefault();setBusy(true);try{const slotList=slots.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);await call("/memberships",{method:"POST",body:JSON.stringify({user_email:email.trim(),role,specialties:specialties.split(",").map(x=>x.trim()).filter(Boolean),availability:{slots:slotList}})});setEmail("");setSpecialties("");setSlots("");toast.success("Clinic access and doctor availability saved.");await load();}catch(e){toast.error(e instanceof Error?e.message:"Unable to assign access");}finally{setBusy(false);}};
+ const revoke=async(id:string)=>{if(!confirm("Revoke this clinic membership?"))return;try{await call("/memberships/"+id,{method:"DELETE"});toast.success("Membership revoked.");await load();}catch(e){toast.error(e instanceof Error?e.message:"Unable to revoke membership");}};
+ if(loading)return <main className="manage-shell"><div className="manage-empty">Loading…</div></main>;
+ if(user?.role!=="admin")return <main className="manage-shell"><div className="manage-panel"><h1>Administrator access required</h1><Link href="/portal">Return to dashboard</Link></div></main>;
+ return <main className="manage-shell"><header className="manage-topbar"><Link href="/portal" className="manage-brand"><span><Building2 size={18}/></span>SmartDoctor</Link><Link href="/portal" className="manage-back"><ArrowLeft size={14}/> Workspace</Link></header>
+ <div className="manage-layout"><aside className="manage-sidebar"><div className="manage-sidebar-caption">ADMIN WORKSPACE</div><h3>People & access</h3><p className="manage-hint">Clinic team membership and clinician availability</p><div className="manage-sidebar-foot"><ShieldCheck size={14}/> FastAPI checks verified accounts and clinic roles.</div></aside>
+ <section className="manage-content"><div className="manage-heading"><div><span className="manage-eyebrow">SECURITY & ACCESS</span><h1>Team & roles</h1><p>Assign verified accounts to your clinic and publish real appointment slots.</p></div></div>
+ <div className="manage-panel"><h2 className="manage-subtitle">Clinic workspace</h2><form className="manage-inline-form" onSubmit={setup}><label>Clinic name<input value={clinic} onChange={e=>setClinic(e.target.value)} required minLength={2}/></label><button className="manage-primary" disabled={busy}><Building2 size={15}/> Set up clinic</button></form><p className="manage-form-hint">The first setup creates an administrator membership for your signed-in account. Existing admin memberships are reused.</p></div>
+ <div className="manage-panel" style={{marginTop:16}}><h2 className="manage-subtitle">Assign a team member</h2><form className="manage-inline-form" onSubmit={add}><label>Verified account email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="doctor@clinic.com"/></label><label>Clinic role<select value={role} onChange={e=>setRole(e.target.value)}><option value="doctor">Doctor</option><option value="receptionist">Receptionist</option><option value="admin">Admin</option></select></label>{role==="doctor"&&<><label>Specialties (comma separated)<input value={specialties} onChange={e=>setSpecialties(e.target.value)} placeholder="Cardiology, General Medicine"/></label><label className="wide">Available appointment slots (one ISO date-time per line)<textarea rows={4} value={slots} onChange={e=>setSlots(e.target.value)} placeholder={"2026-12-01T09:00:00+05:30\n2026-12-01T09:30:00+05:30"}/></label></>}<button className="manage-primary" disabled={busy}><Plus size={15}/> Assign access</button></form><p className="manage-form-hint">The account must already be verified and have the same platform role. For doctors, publish future ISO date-time slots with a timezone. Booked slots are automatically removed from availability.</p></div>
+ <div className="manage-panel" style={{marginTop:16}}><div className="manage-toolbar"><h2 className="manage-subtitle"><Users size={17}/> Clinic memberships</h2><button className="manage-secondary" onClick={()=>void load()}>Refresh</button></div>{!items.length?<div className="manage-empty"><Users size={28}/><b>No memberships loaded</b><span>Set up your clinic or assign a verified staff account.</span></div>:<div className="manage-table-wrap"><table className="manage-table"><thead><tr><th>Member</th><th>Email</th><th>Role / specialties</th><th>Availability</th><th>Status</th><th>Action</th></tr></thead><tbody>{items.map(x=><tr key={x.id}><td><b>{x.display_name}</b><small>{x.user_id}</small></td><td>{x.email||"—"}</td><td>{x.role==="clinician"?"Doctor":x.role}{!!x.specialties?.length&&<small>{x.specialties.join(", ")}</small>}</td><td><span className="manage-status"><CalendarClock size={11}/>{x.availability?.slots?.length||0} slots</span></td><td><span className="manage-status">{x.status}</span></td><td><button className="manage-row-actions danger" onClick={()=>void revoke(x.id)} disabled={x.user_id===user?.id&&x.role==="admin"} aria-label="Revoke membership"><Trash2 size={14}/></button></td></tr>)}</tbody></table></div>}</div>
+ <p className="manage-security-note"><ShieldCheck size={14}/> A clinic membership alone does not grant access to a patient&apos;s records. Clinicians also need an active care relationship and explicit patient consent.</p>
+ </section></div></main>;
+}
