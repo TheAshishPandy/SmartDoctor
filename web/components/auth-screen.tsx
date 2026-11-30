@@ -7,7 +7,7 @@ import { motion } from "framer-motion";
 import { toast } from "sonner";
 import {
   ArrowLeft, ArrowRight, Activity, HeartPulse, ShieldCheck, Sparkles,
-  Stethoscope, LockKeyhole, Mail, UserRound, KeyRound,
+  Stethoscope, LockKeyhole, Mail, UserRound, KeyRound, ClipboardList,
 } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
 import { useAuth } from "./auth-provider";
@@ -30,7 +30,7 @@ function getApiErrorMessage(data: unknown, fallback: string): string {
   return fallback;
 }
 
-export function AuthScreen({ mode }: { mode: Mode }) {
+export function AuthScreen({ mode, role = "patient" }: { mode: Mode; role?: "patient" | "doctor" | "receptionist" | "admin" }) {
   const router = useRouter();
   const { refreshUser } = useAuth();
   const [name, setName] = useState("");
@@ -44,16 +44,27 @@ export function AuthScreen({ mode }: { mode: Mode }) {
   const [notice, setNotice] = useState("");
   const [developmentOtp, setDevelopmentOtp] = useState("");
 
+  const roleLabel = role === "patient" ? "Patient" : role === "doctor" ? "Doctor" : role === "receptionist" ? "Receptionist" : "Administrator";
   const copy = {
-    login: ["Welcome back", "Sign in to your private health workspace."],
+    login: [`${roleLabel} sign in`, role === "patient" ? "Access your health records, care team and appointments securely." : role === "doctor" ? "Sign in to your clinical workspace and patient schedule." : role === "admin" ? "Manage your clinic team, memberships and operational settings." : "Sign in to manage check-ins, patient registration and appointments."],
     register: ["Create your account", "Register securely with your email address."],
     forgot: ["Reset your password", "We’ll email you a one-time password reset code."],
   } as const;
   const heading = copy[mode];
   const goToWorkspace = async () => {
-    await refreshUser();
+    const sessionUser = await refreshUser();
+    if (!sessionUser) throw new Error("Your session could not be validated. Please sign in again.");
+    if (sessionUser.role === "patient") {
+      const workspace = await fetch("/api/backend/api/v1/workspace/bootstrap", {
+        method: "POST", cache: "no-store",
+      });
+      if (!workspace.ok) {
+        const result = await workspace.json().catch(() => null);
+        throw new Error(getApiErrorMessage(result, "Unable to initialize your patient workspace."));
+      }
+    }
     const requested = new URLSearchParams(window.location.search).get("callbackUrl");
-    const destination = requested?.startsWith("/") && !requested.startsWith("//") ? requested : "/";
+    const destination = requested?.startsWith("/") && !requested.startsWith("//") ? requested : "/portal";
     router.replace(destination);
   };
 
@@ -69,7 +80,7 @@ export function AuthScreen({ mode }: { mode: Mode }) {
       if (mode === "login") {
         const response = await fetch("/api/auth/login", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ email, password, role }),
         });
         const data = await response.json();
         if (!response.ok) throw new Error(getApiErrorMessage(data, "Unable to sign in"));
@@ -163,13 +174,13 @@ export function AuthScreen({ mode }: { mode: Mode }) {
   }
 
   return (
-    <main className="auth-layout">
+    <main className={`auth-layout auth-role-${role}`}>
       <section className="auth-visual">
         <div className="auth-visual-top"><Link href="/" className="brand brand-light"><span className="brand-symbol"><HeartPulse size={19}/></span>smartdoctor</Link><span className="visual-tag"><i/> PRIVATE HEALTH WORKSPACE</span></div>
         <motion.div className="visual-copy" initial={{opacity:0,y:18}} animate={{opacity:1,y:0}} transition={{duration:.6}}>
-          <span className="visual-kicker"><Sparkles size={14}/> HEALTH INFORMATION, WITH CONTEXT</span>
-          <h1>Care starts with<br/><em>understanding.</em></h1>
-          <p>Bring your records together. Find the details that matter. Have more informed conversations with your care team.</p>
+          <span className="visual-kicker"><Sparkles size={14}/> {roleLabel.toUpperCase()} ACCESS · SECURE CARE</span>
+          <h1>{role === "patient" ? <>Your health,<br/><em>within reach.</em></> : role === "doctor" ? <>Clinical care,<br/><em>connected.</em></> : <>A smoother clinic,<br/><em>starts here.</em></>}</h1>
+          <p>{role === "patient" ? "View your appointments, medical records and care team from one private patient space." : role === "doctor" ? "Access your clinical schedule, assigned patients and records in a focused workspace." : "Coordinate patient arrivals, registrations and appointments from your front-desk workspace."}</p>
         </motion.div>
         <motion.div className="health-illustration" initial={{opacity:0,scale:.92}} animate={{opacity:1,scale:1}} transition={{delay:.12,duration:.65}}>
           <div className="orbit orbit-one"/><div className="orbit orbit-two"/>
@@ -191,8 +202,8 @@ export function AuthScreen({ mode }: { mode: Mode }) {
       <section className="auth-panel">
         <div className="auth-panel-top"><Link href="/" className="mobile-brand"><span className="brand-symbol"><HeartPulse size={18}/></span>smartdoctor</Link><ThemeToggle/><Link href="/" className="back-link"><ArrowLeft size={15}/> Back to home</Link></div>
         <motion.div className="auth-card" initial={{opacity:0,y:14}} animate={{opacity:1,y:0}} transition={{duration:.45}}>
-          <div className="auth-icon"><Stethoscope size={21}/></div>
-          <p className="auth-eyebrow">SMARTDOCTOR WORKSPACE</p>
+          <div className="auth-icon">{role === "patient" ? <HeartPulse size={21}/> : role === "doctor" ? <Stethoscope size={21}/> : role === "receptionist" ? <ClipboardList size={21}/> : <ShieldCheck size={21}/>}</div>
+          <p className="auth-eyebrow">SMARTDOCTOR · {roleLabel.toUpperCase()} PORTAL</p>
           <h2>{mode === "register" && step === "verify" ? "Verify your email" : mode === "forgot" && step === "reset" ? "Choose a new password" : heading[0]}</h2>
           <p className="auth-subtitle">{mode === "register" && step === "verify" ? "Enter the six-digit code sent to your email." : mode === "forgot" && step === "reset" ? "Enter the code from your email and set a new password." : heading[1]}</p>
 
@@ -213,7 +224,8 @@ export function AuthScreen({ mode }: { mode: Mode }) {
 
           {mode === "register" && step === "verify" && <button className="text-link" type="button" onClick={()=>void resendCode()} disabled={busy}>Resend verification code</button>}
           {mode === "login" && <p className="auth-inline"><span/> <Link href="/forgot-password">Forgot password?</Link></p>}
-          {mode === "login" && <p className="auth-switch">New to SmartDoctor? <Link href="/register">Create an account</Link></p>}
+          {mode === "login" && role === "patient" && <p className="auth-switch">New to SmartDoctor? <Link href="/register">Create a patient account</Link></p>}
+          {mode === "login" && <div className="auth-switch">Other sign-in: <Link href="/login/patient">Patient</Link> · <Link href="/login/doctor">Doctor</Link> · <Link href="/login/receptionist">Receptionist</Link></div>}
           {mode === "register" && <p className="auth-switch">Already have an account? <Link href="/login">Sign in</Link></p>}
           {mode === "forgot" && <p className="auth-switch"><Link href="/login">Back to sign in</Link></p>}
           <div className="auth-trust"><ShieldCheck size={15}/><span>Passwords are hashed. Session tokens use secure HTTP-only cookies.</span></div>

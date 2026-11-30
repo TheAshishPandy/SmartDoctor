@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
+from app.api import organizations
 from app.models import AuthUser, CareRelationship, ConsentGrant, Membership, Organization, Patient, WorkspaceEntry
 from app.security import Principal, get_current_principal
 
@@ -30,7 +31,8 @@ def test_organization_admin_cannot_use_platform_super_admin_api(client, db_sessi
     assert response.status_code == 403
 
 
-def test_clinic_chat_finds_doctor_by_specialty_and_requests_slot(client, db_session):
+def test_clinic_chat_finds_doctor_by_specialty_and_requests_slot(client, db_session, monkeypatch):
+    monkeypatch.setattr(organizations, "dispatch_workspace_entry_notifications", lambda *args, **kwargs: None)
     organization = Organization(name="Cardio Clinic", status="active", chatbot_config={"enabled": True})
     doctor = AuthUser(email="doctor@example.test", password_hash="x", display_name="Dr Cardio",
         role="doctor", is_verified=True)
@@ -39,16 +41,17 @@ def test_clinic_chat_finds_doctor_by_specialty_and_requests_slot(client, db_sess
     db_session.add_all([organization, doctor, patient_user])
     db_session.flush()
     patient = Patient(owner_sub=str(patient_user.id), organization_id=organization.id, display_label="Patient")
+    future_slot = (datetime.now(timezone.utc) + timedelta(days=3)).replace(second=0, microsecond=0)
     membership = Membership(user_sub=str(doctor.id), organization_id=organization.id, role="clinician",
-        status="active", specialties=["Cardiology"], availability={"slots": ["2026-11-23T10:00:00+05:30"]})
+        status="active", specialties=["Cardiology"], availability={"slots": [future_slot.isoformat()]})
     db_session.add_all([patient, membership])
     db_session.commit()
     app = client.app
     app.dependency_overrides[get_current_principal] = lambda: principal(str(patient_user.id), "patient")
     response = client.post("/api/v1/clinic/chat", json={
         "intent": "book_appointment", "message": "Please book a heart consultation",
-        "specialty": "Cardiology", "preferred_at": "2026-11-23T04:30:00Z",
-        "reason": "Heart check-up"
+        "specialty": "Cardiology", "doctor_id": str(doctor.id),
+        "preferred_at": future_slot.isoformat(), "reason": "Heart check-up"
     })
     assert response.status_code == 200
     body = response.json()
@@ -61,7 +64,7 @@ def test_clinic_chat_finds_doctor_by_specialty_and_requests_slot(client, db_sess
     assert db_session.get(Membership, membership.id).availability["slots"] == []
     duplicate = client.post("/api/v1/clinic/chat", json={
         "intent": "book_appointment", "message": "Book the same slot again", "specialty": "Cardiology",
-        "preferred_at": "2026-11-23T04:30:00Z"
+        "preferred_at": future_slot.isoformat()
     })
     assert duplicate.status_code == 200
     assert duplicate.json()["booked"] is False

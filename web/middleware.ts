@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const publicPaths = new Set(["/login", "/register", "/forgot-password"]);
+const publicPaths = new Set(["/login", "/login/patient", "/login/doctor", "/login/receptionist", "/login/admin", "/register", "/forgot-password"]);
 
 export default function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  const demoEnabled = process.env.APP_ENV === "development" && process.env.DEV_AUTH_ENABLED === "true";
   const isApi = pathname.startsWith("/api/backend/");
   const isPublicPath = publicPaths.has(pathname);
   const authenticated = Boolean(
@@ -12,13 +11,7 @@ export default function middleware(request: NextRequest) {
     request.cookies.get("smartdoctor_refresh")?.value
   );
 
-  if (isPublicPath) {
-    if (authenticated) return NextResponse.redirect(new URL("/", request.nextUrl));
-    return NextResponse.next();
-  }
-
-  // The demo workspace remains available only in explicitly enabled local development.
-  if (demoEnabled && !authenticated) return NextResponse.next();
+  if (isPublicPath) return NextResponse.next();
 
   if (isApi && !authenticated) {
     return NextResponse.json({ detail: "Authentication required." }, { status: 401 });

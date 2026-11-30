@@ -1,5 +1,6 @@
 """Environment-backed application settings."""
 from functools import lru_cache
+
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -44,6 +45,13 @@ class Settings(BaseSettings):
     oidc_jwks_url: str = ""
     oidc_roles_claim: str = "roles"
     oidc_organization_claim: str = "organization_id"
+    smartagent_api_base_url: str = ""
+    smartagent_tenant_slug: str = "smartdoctor"
+    notification_platform_api_base_url: str = ""
+    notification_platform_tenant_id: str = ""
+    notification_platform_api_key: str = ""
+    notification_platform_channel_mode: str = "live"
+    integration_request_timeout_seconds: float = 12.0
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", case_sensitive=False)
 
@@ -52,8 +60,8 @@ class Settings(BaseSettings):
         if self.app_env == "production":
             if len(self.auth_jwt_secret) < 32 or "replace-with" in self.auth_jwt_secret.lower() or "local-auth" in self.auth_jwt_secret.lower():
                 raise ValueError("Production requires a unique AUTH_JWT_SECRET of at least 32 characters")
-            if not self.smtp_host or not self.smtp_from_email:
-                raise ValueError("Production requires SMTP_HOST and SMTP_FROM_EMAIL")
+            if not self.smtp_host and not self.notification_platform_api_key:
+                raise ValueError("Production requires Notification Platform or SMTP email delivery")
             if self.auth_dev_otp_enabled or self.dev_auth_enabled:
                 raise ValueError("Development authentication and OTP exposure must be disabled in production")
         return self

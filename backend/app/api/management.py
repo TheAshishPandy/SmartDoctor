@@ -2,13 +2,14 @@
 from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.authorization import authorize_patient_read
 from app.db import get_db
-from app.models import AuthUser, AuditEvent, Membership, Organization, Patient, WorkspaceEntry, WorkspaceMenuItem
+from app.models import AuthUser, AuditEvent, CareRelationship, ConsentGrant, Membership, Organization, Patient, PatientDocument, WorkspaceEntry, WorkspaceMenuItem
 from app.security import Principal, get_current_principal, DEMO_ORGANIZATION_ID
+from app.integrations.notifications import dispatch_workspace_entry_notifications
 
 router = APIRouter(prefix="/api/v1/workspace", tags=["workspace-management"])
 VALID_ROLES = {"patient", "doctor", "admin", "receptionist"}
@@ -24,8 +25,8 @@ ROLE_READ_TYPES = {
         "diagnosis", "vital", "allergy", "condition", "prescription", "medication", "lab_order",
         "lab_result", "care_plan", "follow_up"},
     "doctor": ROLE_TYPES["doctor"] | {"appointment", "patient_intake", "check_in", "department"},
-    "receptionist": {"appointment", "patient_intake", "check_in", "department"},
-    "admin": ROLE_TYPES["admin"] | {"clinical_note", "encounter", "diagnosis", "vital", "allergy",
+    "receptionist": {"appointment", "appointment_request", "patient_intake", "check_in", "department"},
+    "admin": ROLE_TYPES["admin"] | {"appointment_request", "clinical_note", "encounter", "diagnosis", "vital", "allergy",
         "condition", "prescription", "medication", "lab_order", "lab_result", "care_plan", "follow_up"},
 }
 ARCHIVABLE_TYPES = {"appointment", "appointment_request", "patient_intake", "check_in", "department", "clinic_notice", "lab_order"}
@@ -287,6 +288,10 @@ def create_entry(payload: EntryCreate, principal: Principal = Depends(get_curren
     _audit(db, principal, f"{payload.resource_type}.create", payload.resource_type, str(row.id))
     db.commit()
     db.refresh(row)
+    try:
+        dispatch_workspace_entry_notifications(db, row, role, created=True)
+    except Exception:
+        db.rollback()
     return _entry_json(row)
 
 
@@ -314,6 +319,10 @@ def update_entry(entry_id: UUID, payload: EntryUpdate,
     _audit(db, principal, f"{row.resource_type}.update", row.resource_type, str(row.id))
     db.commit()
     db.refresh(row)
+    try:
+        dispatch_workspace_entry_notifications(db, row, role, created=False)
+    except Exception:
+        db.rollback()
     return _entry_json(row)
 
 
@@ -338,18 +347,195 @@ def archive_entry(entry_id: UUID, principal: Principal = Depends(get_current_pri
     db.commit()
 
 
+
+@router.get("/dashboard")
+def dashboard_data(principal: Principal = Depends(get_current_principal),
+    db: Session = Depends(get_db)) -> dict:
+    """Return live, role-scoped workspace data; never substitute synthetic records."""
+    role = _role(principal)
+    organization_id = None
+    if role == "patient":
+        patient_rows = db.scalars(select(Patient).where(
+            Patient.owner_sub == principal.subject).order_by(Patient.created_at.desc()).limit(20)).all()
+    elif role == "doctor":
+        organization_id = _staff_org(db, principal, role)
+        now = datetime.now(timezone.utc)
+        patient_rows = db.scalars(select(Patient).join(CareRelationship,
+            CareRelationship.patient_id == Patient.id).join(ConsentGrant,
+            ConsentGrant.patient_id == Patient.id).where(
+            Patient.organization_id == organization_id,
+            CareRelationship.clinician_sub == principal.subject,
+            CareRelationship.organization_id == organization_id,
+            CareRelationship.status == "active",
+            CareRelationship.starts_at <= now,
+            (CareRelationship.ends_at.is_(None) | (CareRelationship.ends_at > now)),
+            ConsentGrant.grantee_sub == principal.subject,
+            ConsentGrant.scope == "patient.read",
+            ConsentGrant.status == "active",
+            ConsentGrant.revoked_at.is_(None),
+            (ConsentGrant.expires_at.is_(None) | (ConsentGrant.expires_at > now)),
+        ).distinct().order_by(Patient.created_at.desc()).limit(200)).all()
+    else:
+        organization_id = _staff_org(db, principal, role)
+        patient_rows = db.scalars(select(Patient).where(
+            Patient.organization_id == organization_id).order_by(Patient.created_at.desc()).limit(500)).all()
+
+    patient_ids = [row.id for row in patient_rows]
+    patients_payload = []
+    patient_labels = {}
+    for patient in patient_rows:
+        try:
+            account = db.get(AuthUser, UUID(patient.owner_sub))
+        except (ValueError, TypeError):
+            account = None
+        label = patient.display_label or (account.display_name if account else "Patient")
+        patient_labels[str(patient.id)] = label
+        patients_payload.append({
+            "id": str(patient.id), "display_label": label,
+            "email": account.email if account else None,
+            "created_at": patient.created_at.isoformat(),
+        })
+
+    allowed_types = ROLE_READ_TYPES[role]
+    query = select(WorkspaceEntry).where(
+        WorkspaceEntry.is_archived.is_(False),
+        WorkspaceEntry.resource_type.in_(sorted(allowed_types)),
+    )
+    if role == "patient" or role == "doctor":
+        query = query.where(WorkspaceEntry.patient_id.in_(patient_ids)) if patient_ids else query.where(WorkspaceEntry.id.is_(None))
+    else:
+        query = query.where(WorkspaceEntry.organization_id == organization_id)
+    entries = db.scalars(query.order_by(WorkspaceEntry.created_at.desc()).limit(500)).all()
+    entries_payload = [_entry_json(row) for row in entries]
+    appointments = [item for item in entries_payload if item["resource_type"] in {"appointment", "appointment_request"}]
+    clinical_types = {"clinical_note", "encounter", "diagnosis", "vital", "allergy", "condition",
+        "prescription", "medication", "lab_order", "lab_result", "care_plan", "follow_up", "profile_note"}
+    records = [item for item in entries_payload if item["resource_type"] in clinical_types]
+    front_desk = [item for item in entries_payload if item["resource_type"] in {"patient_intake", "check_in", "department", "clinic_notice"}]
+
+    documents = []
+    # Clinical document metadata is visible only to the patient and consent-authorized doctor.
+    if patient_ids and role in {"patient", "doctor"}:
+        documents = db.scalars(select(PatientDocument).where(
+            PatientDocument.patient_id.in_(patient_ids),
+            PatientDocument.organization_id.is_not(None),
+        ).order_by(PatientDocument.created_at.desc()).limit(300)).all()
+    document_payload = [{
+        "id": str(row.id), "patient_id": str(row.patient_id),
+        "filename": row.filename, "status": row.status,
+        "chunk_count": row.chunk_count, "created_at": row.created_at.isoformat(),
+        "error": row.error_message,
+    } for row in documents]
+
+    team_payload = []
+    if role == "admin" and organization_id:
+        members = db.scalars(select(Membership).where(
+            Membership.organization_id == organization_id).order_by(Membership.created_at.desc()).limit(200)).all()
+        for member in members:
+            try:
+                account = db.get(AuthUser, UUID(member.user_sub))
+            except (ValueError, TypeError):
+                account = None
+            team_payload.append({
+                "id": str(member.id), "user_id": member.user_sub,
+                "display_name": account.display_name if account else member.user_sub,
+                "email": account.email if account else None,
+                "role": "doctor" if member.role == "clinician" else member.role,
+                "status": member.status,
+                "specialties": member.specialties or [],
+                "availability": member.availability or {},
+            })
+    elif role == "receptionist" and organization_id:
+        # Front desk can select an active clinician for scheduling, but cannot browse staff accounts.
+        members = db.scalars(select(Membership).where(
+            Membership.organization_id == organization_id,
+            Membership.role == "clinician", Membership.status == "active"
+        ).order_by(Membership.created_at.desc()).limit(100)).all()
+        for member in members:
+            try:
+                account = db.get(AuthUser, UUID(member.user_sub))
+            except (ValueError, TypeError):
+                account = None
+            team_payload.append({
+                "id": str(member.id), "user_id": member.user_sub,
+                "display_name": account.display_name if account else "Clinic clinician",
+                "role": "doctor", "status": member.status,
+            })
+
+    resource_ids = [str(row.id) for row in entries[:200]]
+    audit_payload = []
+    if resource_ids and role == "admin":
+        audit_rows = db.scalars(select(AuditEvent).where(
+            AuditEvent.resource_id.in_(resource_ids)).order_by(AuditEvent.created_at.desc()).limit(100)).all()
+        audit_payload = [{
+            "id": str(row.id), "action": row.action, "actor": row.actor_sub,
+            "resource_type": row.resource_type, "resource_id": row.resource_id,
+            "time": row.created_at.isoformat(), "status": row.outcome,
+        } for row in audit_rows]
+
+    now = datetime.now(timezone.utc)
+    upcoming = 0
+    pending = 0
+    for item in appointments:
+        data = item.get("data") or {}
+        when = data.get("scheduled_at") or data.get("preferred_date")
+        if when:
+            try:
+                parsed = datetime.fromisoformat(str(when).replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                if parsed >= now:
+                    upcoming += 1
+            except ValueError:
+                pass
+        if item.get("status") in {"requested", "pending"}:
+            pending += 1
+    active_medications = sum(1 for item in records if item["resource_type"] in {"medication", "prescription"}
+        and str((item.get("data") or {}).get("status", item.get("status", "active"))).lower()
+        not in {"stopped", "discontinued", "cancelled", "archived"})
+    summary = {
+        "patients": len(patient_rows),
+        "appointments": len(appointments),
+        "upcoming_appointments": upcoming,
+        "pending_appointments": pending,
+        "records": len(records) + len(document_payload),
+        "active_medications": active_medications,
+        "team_members": len(team_payload),
+        "pending_reviews": sum(1 for item in records if item["resource_type"] in {"clinical_note", "lab_result"}
+            and item.get("status") in {"pending", "review"}),
+    }
+    return {
+        "role": role,
+        "organization_id": str(organization_id) if organization_id else None,
+        "summary": summary,
+        "patients": patients_payload,
+        "appointments": appointments,
+        "records": records,
+        "documents": document_payload,
+        "front_desk": front_desk,
+        "team": team_payload,
+        "audit": audit_payload,
+        "generated_at": now.isoformat(),
+    }
+
+
 class OrganizationBootstrap(BaseModel):
     name: str = Field(min_length=2, max_length=200)
 
 
 class MembershipCreate(BaseModel):
-    user_id: UUID
+    user_id: UUID | None = None
+    user_email: EmailStr | None = None
     role: str = Field(pattern=r"^(admin|doctor|receptionist)$")
+    specialties: list[str] = Field(default_factory=list, max_length=20)
+    availability: dict = Field(default_factory=dict)
 
 
 class MembershipUpdate(BaseModel):
     role: str | None = Field(default=None, pattern=r"^(admin|doctor|receptionist)$")
     status: str | None = Field(default=None, pattern=r"^(active|suspended|revoked)$")
+    specialties: list[str] | None = Field(default=None, max_length=20)
+    availability: dict | None = None
 
 
 @router.post("/organization/bootstrap", status_code=201)
@@ -391,7 +577,8 @@ def list_memberships(principal: Principal = Depends(get_current_principal),
         result.append({"id": str(row.id), "user_id": row.user_sub,
             "display_name": user.display_name if user else row.user_sub,
             "email": user.email if user else None, "role": row.role,
-            "status": row.status, "created_at": row.created_at.isoformat()})
+            "status": row.status, "specialties": row.specialties or [],
+            "availability": row.availability or {}, "created_at": row.created_at.isoformat()})
     return result
 
 
@@ -401,26 +588,43 @@ def create_membership(payload: MembershipCreate,
     if "admin" not in principal.roles:
         raise HTTPException(status_code=403, detail="Administrator role required")
     org_id = _staff_org(db, principal, "admin")
-    user = db.get(AuthUser, payload.user_id)
+    if not payload.user_id and not payload.user_email:
+        raise HTTPException(status_code=422, detail="Provide a verified account ID or email")
+    user = db.get(AuthUser, payload.user_id) if payload.user_id else db.scalar(
+        select(AuthUser).where(AuthUser.email == str(payload.user_email).lower()))
     if user is None or not user.is_verified or not user.is_active:
         raise HTTPException(status_code=404, detail="Active verified user account not found")
-    expected_user_role = "doctor" if payload.role == "doctor" else payload.role
-    if user.role != expected_user_role:
-        raise HTTPException(status_code=409, detail=f"Set the account role to {expected_user_role} before assigning clinic access")
+    if user.role != payload.role:
+        raise HTTPException(status_code=409, detail=f"The account must already have the '{payload.role}' platform role")
     membership_role = "clinician" if payload.role == "doctor" else payload.role
+    specialties = [item.strip() for item in payload.specialties if item.strip()][:20] if payload.role == "doctor" else []
+    availability = payload.availability if payload.role == "doctor" else {}
+    slots = availability.get("slots", [])
+    if not isinstance(slots, list) or len(slots) > 100:
+        raise HTTPException(status_code=422, detail="Doctor availability slots must be a list of at most 100 timestamps")
+    for slot in slots:
+        try:
+            parsed = datetime.fromisoformat(str(slot).replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Each availability slot must be an ISO date-time") from exc
+        if parsed.tzinfo is None or parsed <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=422, detail="Availability slots must be future date-times with a timezone")
     row = db.scalar(select(Membership).where(Membership.user_sub == str(user.id),
         Membership.organization_id == org_id))
     if row is None:
         row = Membership(user_sub=str(user.id), organization_id=org_id,
-            role=membership_role, status="active")
+            role=membership_role, status="active", specialties=specialties, availability=availability)
         db.add(row)
     else:
         row.role = membership_role
         row.status = "active"
+        row.specialties = specialties
+        row.availability = availability
     db.flush()
     _audit(db, principal, "membership.assign", "membership", str(row.id))
     db.commit()
-    return {"id": str(row.id), "user_id": str(user.id), "role": row.role, "status": row.status}
+    return {"id": str(row.id), "user_id": str(user.id), "role": row.role, "status": row.status,
+        "specialties": row.specialties or [], "availability": row.availability or {}}
 
 
 @router.patch("/memberships/{membership_id}")
@@ -435,11 +639,30 @@ def update_membership(membership_id: UUID, payload: MembershipUpdate,
     changes = payload.model_dump(exclude_unset=True)
     if changes.get("role") == "doctor":
         changes["role"] = "clinician"
+    if "specialties" in changes:
+        changes["specialties"] = [item.strip() for item in (changes["specialties"] or []) if item.strip()][:20]
+    if "availability" in changes:
+        availability = changes["availability"] or {}
+        slots = availability.get("slots", [])
+        if not isinstance(slots, list) or len(slots) > 100:
+            raise HTTPException(status_code=422, detail="Doctor availability slots must be a list of at most 100 timestamps")
+        for slot in slots:
+            try:
+                parsed = datetime.fromisoformat(str(slot).replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="Each availability slot must be an ISO date-time") from exc
+            if parsed.tzinfo is None or parsed <= datetime.now(timezone.utc):
+                raise HTTPException(status_code=422, detail="Availability slots must be future date-times with a timezone")
+        changes["availability"] = availability
     for key, value in changes.items():
         setattr(row, key, value)
+    if row.role != "clinician":
+        row.specialties = []
+        row.availability = {}
     _audit(db, principal, "membership.update", "membership", str(row.id))
     db.commit()
-    return {"id": str(row.id), "role": row.role, "status": row.status}
+    return {"id": str(row.id), "role": row.role, "status": row.status,
+        "specialties": row.specialties or [], "availability": row.availability or {}}
 
 
 @router.delete("/memberships/{membership_id}", status_code=204)

@@ -453,3 +453,20 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .sd-workspace.sd-sidebar-collapsed .sd-workspace-link{justify-content:center;padding:0;gap:0}
 .sd-workspace.sd-sidebar-collapsed .sd-workspace-sidebar-bottom{display:flex;justify-content:center;padding:12px 0}
 @media(max-width:680px){.sd-workspace-sidebar{width:100%;min-width:0;min-height:0;padding:12px;max-height:390px;overflow-y:auto}.sd-workspace.sd-sidebar-collapsed .sd-workspace-sidebar{width:100%;min-width:0;padding:12px}.sd-workspace.sd-sidebar-collapsed .sd-workspace-brand-row{flex-direction:row;justify-content:space-between}.sd-workspace.sd-sidebar-collapsed .sd-workspace-brand b,.sd-workspace.sd-sidebar-collapsed .sd-workspace-caption,.sd-workspace.sd-sidebar-collapsed .sd-workspace-link span,.sd-workspace.sd-sidebar-collapsed .sd-workspace-sidebar-bottom small{display:block}.sd-workspace.sd-sidebar-collapsed .sd-workspace-link{justify-content:flex-start;padding:0 11px;gap:10px}}
+
+/* Role-specific sign-in identities and appointment iconography */
+.auth-role-patient .auth-visual{background:radial-gradient(ellipse at 72% 78%,#159b8b 0%,transparent 45%),linear-gradient(145deg,#0c3438 0%,#0c5c59 60%,#128579 100%)}
+.auth-role-doctor .auth-visual{background:radial-gradient(ellipse at 72% 78%,#356caa 0%,transparent 45%),linear-gradient(145deg,#102b48 0%,#174d78 60%,#2674a2 100%)}
+.auth-role-receptionist .auth-visual{background:radial-gradient(ellipse at 72% 78%,#8872c9 0%,transparent 45%),linear-gradient(145deg,#29234f 0%,#51447e 60%,#7563a5 100%)}
+.auth-role-patient .auth-icon{background:#e2f7f1;color:#078879}
+.auth-role-doctor .auth-icon{background:#e8f1ff;color:#326da8}
+.auth-role-receptionist .auth-icon{background:#f0eaff;color:#7662ae}
+.auth-role-patient .primary-button{background:linear-gradient(100deg,#087f78,#119b89)}
+.auth-role-doctor .primary-button{background:linear-gradient(100deg,#245b91,#347db8)}
+.auth-role-receptionist .primary-button{background:linear-gradient(100deg,#554582,#7967b5)}
+.sd-specialty-grid button{display:flex;align-items:center;gap:10px;text-align:left}
+.sd-specialty-grid button svg{flex:none;width:34px;height:34px;padding:8px;border-radius:9px;background:#f0f4f6;color:#e18b35;stroke-width:1.8}
+.sd-specialty-grid button.active svg{background:#e4f5f1;color:#087f78}
+.sd-doctor-avatar{display:grid;place-items:center;border-radius:14px;background:#e7f3f1;color:#087f78}
+.sd-workspace-form label{display:grid;gap:7px}
+@media(max-width:650px){.auth-role-patient .auth-visual,.auth-role-doctor .auth-visual,.auth-role-receptionist .auth-visual{min-height:320px}.auth-role-patient .visual-copy h1,.auth-role-doctor .visual-copy h1,.auth-role-receptionist .visual-copy h1{font-size:40px}}

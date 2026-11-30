@@ -1,6 +1,7 @@
 import pytest
 from app.config import get_settings
 from app.main import app
+from app.models import AuthUser
 from app.security import get_current_principal
 
 
@@ -104,3 +105,28 @@ def test_smtp_delivery_response_never_contains_otp(client, monkeypatch):
     })
     assert response.status_code == 202
     assert "development_otp" not in response.json()
+
+
+
+def test_database_role_change_takes_effect_before_access_token_expires(client, db_session):
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "role-change@example.com",
+        "password": "a-strong-password-123",
+        "display_name": "Role Change User",
+    })
+    client.post("/api/v1/auth/verify-email", json={
+        "email": "role-change@example.com",
+        "code": registered.json()["development_otp"],
+    })
+    login = client.post("/api/v1/auth/login", json={
+        "email": "role-change@example.com",
+        "password": "a-strong-password-123",
+    })
+    token = login.json()["access_token"]
+    user = db_session.query(AuthUser).filter_by(email="role-change@example.com").one()
+    user.role = "receptionist"
+    db_session.commit()
+
+    response = client.post("/api/v1/workspace/bootstrap",
+        headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 403

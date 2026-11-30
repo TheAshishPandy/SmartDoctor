@@ -18,6 +18,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.models import AuthUser, EmailOTP, RefreshSession
 from app.security import Principal, get_current_principal
+from app.integrations.notifications import send_email_notification
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 password_hasher = PasswordHasher()
@@ -41,6 +42,7 @@ class VerifyOTPRequest(EmailRequest):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+    role: Literal["patient", "doctor", "admin", "receptionist"] | None = None
 
 
 class ResetPasswordRequest(VerifyOTPRequest):
@@ -97,15 +99,36 @@ def _deliver_email(to_email: str, subject: str, body: str) -> None:
 
 async def _send_otp(email: str, code: str, purpose: str) -> bool:
     cfg = get_settings()
+    subject = f"SmartDoctor {purpose.replace('_', ' ')} code"
+    body = f"Your SmartDoctor verification code is {code}. It expires in {cfg.auth_otp_minutes} minutes. If you did not request this, ignore this."
+    if cfg.notification_platform_api_key:
+        idempotency_key = "smartdoctor:otp:" + hashlib.sha256(
+            f"{email}:{purpose}:{code}".encode()
+        ).hexdigest()
+        try:
+            result = await asyncio.to_thread(
+                send_email_notification, email, subject, body, idempotency_key,
+                {"event": "auth." + purpose},
+            )
+            if result is not None:
+                if cfg.notification_platform_channel_mode.lower() == "simulated" and cfg.app_env == "development" and cfg.auth_dev_otp_enabled:
+                    return True
+                return False
+        except Exception:
+            if not all((cfg.smtp_host, cfg.smtp_from_email)):
+                if cfg.app_env == "development" and cfg.auth_dev_otp_enabled:
+                    return True
+                raise HTTPException(status_code=503, detail="Unable to send verification email")
     if cfg.app_env == "development" and cfg.auth_dev_otp_enabled and not cfg.smtp_host:
         return True
-    if cfg.app_env == "production" and not all((cfg.smtp_host, cfg.smtp_from_email)):
+    if cfg.app_env == "production" and not all((cfg.smtp_host, cfg.smtp_from_email)) and not cfg.notification_platform_api_key:
         raise HTTPException(status_code=503, detail="Email delivery is not configured")
     try:
-        await asyncio.to_thread(_deliver_email, email, f"SmartDoctor {purpose.replace('_', ' ')} code",
-            f"Your SmartDoctor verification code is {code}. It expires in {cfg.auth_otp_minutes} minutes. If you did not request this, ignore this email.")
+        await asyncio.to_thread(_deliver_email, email, subject, body)
         return False
     except Exception as exc:
+        if cfg.app_env == "development" and cfg.auth_dev_otp_enabled:
+            return True
         raise HTTPException(status_code=503, detail="Unable to send verification email") from exc
 
 
@@ -219,6 +242,8 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_d
         raise HTTPException(status_code=401, detail="Invalid email or password")
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Please verify your email before signing in")
+    if payload.role and user.role != payload.role and not (payload.role == "admin" and user.role == "super_admin"):
+        raise HTTPException(status_code=403, detail=f"This account does not have {payload.role} access")
     cfg = get_settings()
     super_admins = {item.strip().lower() for item in cfg.auth_super_admin_emails.split(",") if item.strip()}
     bootstrap_admins = {item.strip().lower() for item in cfg.auth_admin_emails.split(",") if item.strip()}

@@ -3,11 +3,11 @@
 SmartDoctor processes highly sensitive health information. The current repository is a development foundation, not a production-ready or certified medical system. Use synthetic data only.
 
 ## Identity
-- Delegate credential lifecycle, MFA, recovery and identity proofing to a selected OIDC provider.
-- Validate access-token signature with RS256 and provider JWKS; require issuer, audience, expiry, issued-at and subject.
-- Use signed token `sub` as stable external identity. Never trust client-supplied identity headers.
-- Configure `OIDC_ISSUER`, `OIDC_AUDIENCE` and `OIDC_JWKS_URL`.
-- Current code reads a signed `roles` array and optional `organization_id`; map claims to the provider's actual access-token contract before deployment.
+- SmartDoctor uses FastAPI-managed email/password authentication with email OTP verification and local HS256 JWT access tokens.
+- Passwords and OTPs are hashed; refresh tokens are opaque, hashed at rest, rotated on use and delivered in HttpOnly cookies.
+- Every request validates the access-token signature and then loads the current active, verified account and role from PostgreSQL. Token role claims are not authoritative.
+- Public registration creates Patient accounts only. Privileged clinic roles require authorized membership / invitation; Super Admin is platform-controlled.
+- OIDC is not an authentication fallback for this JWT-only deployment.
 
 ## Authorization
 Patient profile reads are default-deny:

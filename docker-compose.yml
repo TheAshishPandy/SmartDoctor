@@ -22,13 +22,14 @@ services:
     volumes: [mongodb_data:/data/db]
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--username", "smartdoctor", "--password", "smartdoctor_dev_only", "--authenticationDatabase", "admin", "--eval", "db.adminCommand('ping').ok"]
-      interval: 5s
-      timeout: 5s
-      retries: 15
+      interval: 10s
+      timeout: 15s
+      retries: 30
+      start_period: 60s
 
   qdrant:
     image: qdrant/qdrant:v1.15.4
-    ports: ["6333:6333", "6334:6334"]
+    ports: ["6335:6333", "6336:6334"]
     volumes: [qdrant_data:/qdrant/storage]
     healthcheck:
       test: ["CMD", "bash", "-c", "timeout 2 bash -c '</dev/tcp/127.0.0.1/6333'"]
@@ -52,7 +53,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       APP_VERSION: 0.3.0
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
       DATABASE_URL: postgresql+psycopg://smartdoctor:smartdoctor_dev_only@postgres:5432/smartdoctor
       REDIS_URL: redis://redis:6379/0
       MONGODB_URL: mongodb://smartdoctor:smartdoctor_dev_only@mongodb:27017/?authSource=admin
@@ -63,7 +64,7 @@ services:
       EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
       UPLOAD_DIRECTORY: /data/uploads
       MAX_UPLOAD_MB: 20
-      DEV_AUTH_ENABLED: ${DEV_AUTH_ENABLED:-true}
+      DEV_AUTH_ENABLED: ${DEV_AUTH_ENABLED:-false}
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-smartdoctor-local-auth-secret-change-me-32chars}
       AUTH_ACCESS_MINUTES: ${AUTH_ACCESS_MINUTES:-15}
       AUTH_REFRESH_DAYS: ${AUTH_REFRESH_DAYS:-30}
@@ -87,8 +88,19 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-local-dev}
       LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+      SMARTAGENT_API_BASE_URL: ${SMARTAGENT_API_BASE_URL:-http://host.docker.internal:8002}
+      SMARTAGENT_TENANT_SLUG: ${SMARTAGENT_TENANT_SLUG:-smartdoctor}
+      NOTIFICATION_PLATFORM_API_BASE_URL: ${NOTIFICATION_PLATFORM_API_BASE_URL:-http://host.docker.internal}
+      NOTIFICATION_PLATFORM_TENANT_ID: ${NOTIFICATION_PLATFORM_TENANT_ID:-smartdoctor}
+      NOTIFICATION_PLATFORM_API_KEY: ${NOTIFICATION_PLATFORM_API_KEY:-}
+      NOTIFICATION_PLATFORM_CHANNEL_MODE: ${NOTIFICATION_PLATFORM_CHANNEL_MODE:-live}
     ports: ["8000:8000"]
-    volumes: [smartdoctor_uploads:/data/uploads]
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/migrations:/app/migrations
+      - ./backend/scripts:/app/scripts
+      - ./backend/alembic.ini:/app/alembic.ini:ro
+      - smartdoctor_uploads:/data/uploads
     depends_on:
       postgres: {condition: service_healthy}
       mongodb: {condition: service_healthy}
@@ -102,10 +114,10 @@ services:
     environment:
       NEXT_TELEMETRY_DISABLED: "1"
       APP_ENV: ${APP_ENV:-development}
-      DEV_AUTH_ENABLED: ${DEV_AUTH_ENABLED:-true}
+      DEV_AUTH_ENABLED: ${DEV_AUTH_ENABLED:-false}
       SMARTDOCTOR_API_INTERNAL_URL: http://api:8000
       AUTH_SECRET: ${AUTH_SECRET:-local-only-change-this-secret}
-      AUTH_URL: ${AUTH_URL:-http://localhost:3000}
+      AUTH_URL: ${AUTH_URL:-http://localhost:3001}
       AUTH_TRUST_HOST: ${AUTH_TRUST_HOST:-true}
       AUTH_OIDC_ISSUER: ${AUTH_OIDC_ISSUER:-}
       AUTH_OIDC_CLIENT_ID: ${AUTH_OIDC_CLIENT_ID:-}
@@ -113,10 +125,10 @@ services:
       AUTH_OIDC_AUDIENCE: ${AUTH_OIDC_AUDIENCE:-}
       AUTH_OIDC_SCOPE: ${AUTH_OIDC_SCOPE:-openid profile email}
       NEXT_PUBLIC_OIDC_ENABLED: ${NEXT_PUBLIC_OIDC_ENABLED:-false}
-      NEXT_PUBLIC_DEV_AUTH_ENABLED: ${DEV_AUTH_ENABLED:-true}
+      NEXT_PUBLIC_DEV_AUTH_ENABLED: ${DEV_AUTH_ENABLED:-false}
       NEXT_PUBLIC_OIDC_SIGNUP_URL: ${NEXT_PUBLIC_OIDC_SIGNUP_URL:-}
       NEXT_PUBLIC_OIDC_PASSWORD_RESET_URL: ${NEXT_PUBLIC_OIDC_PASSWORD_RESET_URL:-}
-    ports: ["3000:3000"]
+    ports: ["3001:3001"]
     volumes:
       - ./web:/workspace
       - web_node_modules:/workspace/node_modules

@@ -2,6 +2,9 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
+from fastapi.responses import Response
+from time import perf_counter
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.patients import router as patients_router
@@ -9,6 +12,7 @@ from app.api.workspace import router as workspace_router, chat_store
 from app.api.management import router as management_router
 from app.api.organizations import router as organizations_router
 from app.api.themes import router as themes_router
+from app.api.integrations import router as integrations_router
 from app.config import get_settings
 from app.rag.service import rag_service
 
@@ -44,3 +48,22 @@ app.include_router(workspace_router)
 app.include_router(management_router)
 app.include_router(organizations_router)
 app.include_router(themes_router)
+app.include_router(integrations_router)
+
+# Prometheus HTTP request and latency metrics (bounded labels; no patient data).
+HTTP_REQUESTS = Counter("http_requests_total", "HTTP requests", ["method", "handler", "status"])
+HTTP_LATENCY = Histogram("http_request_duration_seconds", "HTTP request latency", ["method", "handler"])
+
+@app.middleware("http")
+async def collect_http_metrics(request, call_next):
+    started = perf_counter()
+    response = await call_next(request)
+    route = request.scope.get("route")
+    handler = getattr(route, "path", request.url.path)
+    HTTP_REQUESTS.labels(request.method, handler, str(response.status_code)).inc()
+    HTTP_LATENCY.labels(request.method, handler).observe(perf_counter() - started)
+    return response
+
+@app.get("/metrics", include_in_schema=False)
+async def prometheus_metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

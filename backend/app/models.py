@@ -185,3 +185,42 @@ class WorkspaceEntry(Base):
     updated_by: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+
+class ChatbotConversation(Base):
+    __tablename__ = "chatbot_conversations"
+    __table_args__ = (
+        Index("ix_chatbot_conversations_owner_created", "owner_sub", "created_at"),
+        Index("ix_chatbot_conversations_org_role", "organization_id", "role"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    remote_conversation_id: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    remote_tenant_slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    owner_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[str] = mapped_column(String(30), nullable=False)
+    organization_id: Mapped[UUID | None] = mapped_column(ForeignKey("organizations.id"), nullable=True)
+    visitor_token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AppNotification(Base):
+    __tablename__ = "app_notifications"
+    __table_args__ = (
+        Index("ix_app_notifications_recipient_created", "recipient_sub", "created_at"),
+        Index("ix_app_notifications_org_role", "organization_id", "recipient_role"),
+
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    recipient_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+    recipient_role: Mapped[str] = mapped_column(String(30), nullable=False)
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"), nullable=False)
+    event: Mapped[str] = mapped_column(String(80), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
+    email_status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending")
+    external_notification_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

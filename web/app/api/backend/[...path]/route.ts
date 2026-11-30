@@ -30,14 +30,14 @@ async function forward(request: NextRequest, context: RouteContext) {
   const allowed = apiPath.startsWith("/api/v1/workspace/") || apiPath.startsWith("/api/v1/patients/") ||
     apiPath.startsWith("/api/v1/super-admin/") || apiPath.startsWith("/api/v1/organizations/") ||
     apiPath.startsWith("/api/v1/clinic/") || apiPath.startsWith("/api/v1/themes/") ||
-    apiPath.startsWith("/api/v1/super-admin/theme") || apiPath === "/api/v1/auth/users" ||
+    apiPath.startsWith("/api/v1/integrations/") ||
+    apiPath.startsWith("/api/v1/super-admin/theme") || apiPath === "/health" || apiPath === "/ready" || apiPath === "/api/v1/auth/users" ||
     apiPath.startsWith("/api/v1/auth/users/");
   if (!allowed) return NextResponse.json({ detail: "API route is not available through this proxy." }, { status: 404 });
 
   const accessToken = request.cookies.get("smartdoctor_access")?.value;
   const refreshToken = request.cookies.get("smartdoctor_refresh")?.value;
-  const demoEnabled = process.env.APP_ENV === "development" && process.env.DEV_AUTH_ENABLED === "true";
-  if (!accessToken && !refreshToken && !demoEnabled) {
+  if (!accessToken && !refreshToken) {
     return NextResponse.json({ detail: "Authentication required." }, { status: 401 });
   }
 

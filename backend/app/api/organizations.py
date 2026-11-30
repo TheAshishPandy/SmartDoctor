@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import AuthUser, AuditEvent, CareRelationship, ConsentGrant, Membership, Organization, Patient, WorkspaceEntry
+from app.integrations.notifications import dispatch_workspace_entry_notifications
 from app.security import Principal, get_current_principal
 
 router = APIRouter(prefix="/api/v1", tags=["organizations-and-clinic-assistant"])
@@ -66,6 +67,7 @@ class ClinicAssistantRequest(BaseModel):
     message: str = Field(min_length=2, max_length=2000)
     intent: str = Field(pattern=r"^(identify_doctor|find_doctor|book_appointment|general)$")
     specialty: str | None = Field(default=None, max_length=120)
+    doctor_id: UUID | None = None
     preferred_at: datetime | None = None
     reason: str | None = Field(default=None, max_length=1000)
 
@@ -215,6 +217,8 @@ def clinic_chat(payload: ClinicAssistantRequest, principal: Principal = Depends(
     if payload.intent in {"find_doctor", "book_appointment"}:
         doctor_query = select(Membership).where(Membership.organization_id == patient.organization_id,
             Membership.role == "clinician", Membership.status == "active")
+        if payload.doctor_id:
+            doctor_query = doctor_query.where(Membership.user_sub == str(payload.doctor_id))
         if payload.intent == "book_appointment":
             doctor_query = doctor_query.with_for_update()
         rows = db.scalars(doctor_query).all()
@@ -251,6 +255,10 @@ def clinic_chat(payload: ClinicAssistantRequest, principal: Principal = Depends(
             "slots": [slot for slot in slots if not _slot_matches(slot, payload.preferred_at)]}
         db.add(entry); db.flush()
         _audit(db, principal, "chatbot.appointment.book", "appointment", str(entry.id)); db.commit()
+        try:
+            dispatch_workspace_entry_notifications(db, entry, "patient", created=True)
+        except Exception:
+            db.rollback()
         return {"intent": payload.intent, "booked": True, "appointment_id": str(entry.id),
             "doctor": doctor.display_name if doctor else "Clinic doctor", "scheduled_at": selected_slot,
             "status": "confirmed", "answer": f"Your appointment is confirmed with {doctor.display_name if doctor else 'your clinic doctor'} at {selected_slot}."}

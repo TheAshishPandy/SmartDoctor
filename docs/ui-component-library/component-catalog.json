@@ -1,0 +1,340 @@
+{
+  "name": "Shared UI Component Reference Library",
+  "version": "1.0.0",
+  "source": {
+    "name": "Code & Chill",
+    "url": "https://codeandchill.store/components",
+    "basis": "User-uploaded screen recording, 2026-11-23",
+    "sourceCodeIncluded": false,
+    "note": "Catalog entries are visual references observed in the recording. Original paid component source code was not extracted or copied."
+  },
+  "usagePolicy": {
+    "purpose": "Help coding agents discover and implement reusable UI patterns when a feature needs them.",
+    "reuseExistingFirst": true,
+    "preserveApplicationDesignSystem": true,
+    "matchExistingFramework": true,
+    "accessibilityRequired": true,
+    "respectReducedMotion": true,
+    "doNotCopyUnlicensedSource": true,
+    "doNotAddDependenciesWithoutNeed": true
+  },
+  "components": [
+    {
+      "id": "caustic-delete-button",
+      "displayName": "Caustic",
+      "observedTitle": "Delete button",
+      "category": "destructive-action",
+      "pattern": "Dark compact delete button with a visible deleted confirmation state.",
+      "useWhen": [
+        "Deleting an item",
+        "Confirming a completed deletion"
+      ],
+      "behavior": [
+        "Clear destructive label",
+        "Transition to a completed/deleted state"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "dart-paper-plane-send",
+      "displayName": "Dart",
+      "observedTitle": "Paper dart",
+      "category": "send-action",
+      "pattern": "Send action with a paper-plane/dart flight animation.",
+      "useWhen": [
+        "Sending a message",
+        "Submitting a comment or notification"
+      ],
+      "behavior": [
+        "Animate the plane away after a successful action",
+        "Respect reduced-motion preferences"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "keel-upload-button",
+      "displayName": "Keel",
+      "observedTitle": "Upload button",
+      "category": "upload",
+      "pattern": "Upload control with file selection and upload progress/success treatment.",
+      "useWhen": [
+        "Uploading a document or attachment"
+      ],
+      "behavior": [
+        "Idle",
+        "Uploading",
+        "Uploaded or failed"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "thrum-download-animation",
+      "displayName": "Thrum",
+      "observedTitle": "Download Button Animation",
+      "category": "download",
+      "pattern": "Animated download affordance with a tactile/pressed visual state.",
+      "useWhen": [
+        "Downloading a file or report"
+      ],
+      "behavior": [
+        "Idle",
+        "Downloading",
+        "Downloaded"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "tide-download-button",
+      "displayName": "Tide",
+      "observedTitle": "Download Button",
+      "category": "download",
+      "pattern": "Download control with clear completion feedback.",
+      "useWhen": [
+        "Downloading files"
+      ],
+      "behavior": [
+        "Show success feedback only after the download is confirmed"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "contrail-send-animation",
+      "displayName": "Contrail",
+      "observedTitle": "Send Button Animation",
+      "category": "send-action",
+      "pattern": "Send button where a paper plane flies away.",
+      "useWhen": [
+        "Send or submit actions where a playful animation is appropriate"
+      ],
+      "behavior": [
+        "Plane-flight animation"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "gild-favourite-animation",
+      "displayName": "Gild",
+      "observedTitle": "Favourite Button Animation",
+      "category": "toggle",
+      "pattern": "Favourite control that creates a new star/celebration effect.",
+      "useWhen": [
+        "Favourite or bookmark toggles"
+      ],
+      "behavior": [
+        "Toggle selected state",
+        "Brief star animation"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "lumen-theme-toggle",
+      "displayName": "Lumen Toggle",
+      "observedTitle": "Dark mode switch",
+      "category": "theme",
+      "pattern": "Dark-mode switch with a spreading theme transition.",
+      "useWhen": [
+        "Switching light/dark theme"
+      ],
+      "behavior": [
+        "Persist actual theme state",
+        "Animate theme transition",
+        "Respect reduced motion"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "relief-soft-player-control",
+      "displayName": "Relief",
+      "observedTitle": "Soft buttons",
+      "category": "controls",
+      "pattern": "Soft/neumorphic button treatment; video description mentions buttons growing into a player.",
+      "useWhen": [
+        "Soft, tactile controls or expandable media controls"
+      ],
+      "behavior": [
+        "Subtle expansion into a player when the feature actually requires it"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "scry-search-animation",
+      "displayName": "Scry",
+      "observedTitle": "Search Bar Animation",
+      "category": "search",
+      "pattern": "Search icon expands into a search field.",
+      "useWhen": [
+        "Compact search in a toolbar or header"
+      ],
+      "behavior": [
+        "Expand",
+        "Focus input",
+        "Search",
+        "Collapse without losing a submitted query"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "silo-download-animation",
+      "displayName": "Silo",
+      "observedTitle": "Download Button Animation",
+      "category": "download",
+      "pattern": "Download button opens a small file/progress panel.",
+      "useWhen": [
+        "Downloads where file name or size/progress should be visible"
+      ],
+      "behavior": [
+        "Open download detail panel",
+        "Show actual download progress/state"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "splay-share-animation",
+      "displayName": "Splay",
+      "observedTitle": "Share Button Animation",
+      "category": "share",
+      "pattern": "Share button expands into social/share destination options.",
+      "useWhen": [
+        "Sharing a page, record or document"
+      ],
+      "behavior": [
+        "Reveal share options",
+        "Use supported share targets only"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "glyph-button-label-animation",
+      "displayName": "Glyph",
+      "observedTitle": "Button Label Animations",
+      "category": "button-feedback",
+      "pattern": "Button label changes/slides between short action labels.",
+      "useWhen": [
+        "Compact buttons with meaningful action-state transitions"
+      ],
+      "behavior": [
+        "Animate label changes without changing button meaning"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "maw-delete-animation",
+      "displayName": "Maw",
+      "observedTitle": "Delete Button Animation",
+      "category": "destructive-action",
+      "pattern": "Delete button zooms into a trash/clear action.",
+      "useWhen": [
+        "Delete or clear actions"
+      ],
+      "behavior": [
+        "Confirm destructive intent where needed",
+        "Show completion state"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "nimbus-publish-animation",
+      "displayName": "Nimbus",
+      "observedTitle": "Publish Button Animation",
+      "category": "publish",
+      "pattern": "Publish button with a rolling-cloud animation and publish/done states.",
+      "useWhen": [
+        "Publishing a workflow, page or content"
+      ],
+      "behavior": [
+        "Publishing",
+        "Published",
+        "Failure"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "upload-button-animation",
+      "displayName": "Upload Button Animation",
+      "observedTitle": "Upload Button Animation",
+      "category": "upload",
+      "pattern": "Animated upload control with uploaded success state.",
+      "useWhen": [
+        "Uploading files"
+      ],
+      "behavior": [
+        "Idle",
+        "Uploading",
+        "Uploaded"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "subscribe-button-animation",
+      "displayName": "Subscribe Button Animation",
+      "observedTitle": "Subscribe Button Animation",
+      "category": "subscription",
+      "pattern": "Animated subscribe action.",
+      "useWhen": [
+        "Opt-in subscription or follow actions"
+      ],
+      "behavior": [
+        "Subscribe",
+        "Subscribed",
+        "Unsubscribe where supported"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "pay-button-animation",
+      "displayName": "Pay Button Animation",
+      "observedTitle": "Pay Button Animation",
+      "category": "payment",
+      "pattern": "Payment action with pay/paid feedback.",
+      "useWhen": [
+        "Payment interfaces only"
+      ],
+      "behavior": [
+        "Pending",
+        "Processing",
+        "Success or failure"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "electric-navigation-animation",
+      "displayName": "Electric Nav",
+      "observedTitle": "Electric Nav Animation",
+      "category": "navigation",
+      "pattern": "Animated compact navigation bar with a selected destination.",
+      "useWhen": [
+        "Mobile navigation or compact app navigation"
+      ],
+      "behavior": [
+        "Clearly indicate selected route",
+        "Keep keyboard navigation and focus visible"
+      ],
+      "priority": "on-demand"
+    },
+    {
+      "id": "publish-button-animation",
+      "displayName": "Nimbus Publish",
+      "observedTitle": "Publish Button Animation",
+      "category": "publish",
+      "pattern": "Publish/done action with animated state feedback.",
+      "useWhen": [
+        "Publish or deploy actions"
+      ],
+      "behavior": [
+        "Never show success before the operation succeeds"
+      ],
+      "priority": "on-demand"
+    }
+  ],
+  "agentWorkflow": [
+    "Search this catalog by feature intent and category before building a new component.",
+    "Inspect the target application's existing framework, component library, theme tokens and conventions.",
+    "Prefer an existing application component if it already meets the requirement.",
+    "If no implementation exists, implement an original accessible component inspired by the recorded interaction; do not copy proprietary source code.",
+    "Use real operation states; never fake upload, download, payment, publish or delete success.",
+    "Add loading, success, error and disabled states where applicable.",
+    "Add keyboard support, accessible names, focus states and reduced-motion handling.",
+    "Add or update component tests and visual checks.",
+    "Only introduce a component into the application where the feature actually needs it; avoid adding every catalog item globally."
+  ]
+}
